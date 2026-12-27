@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { ClaimsPanel } from "./claims-panel";
+import { EvidencePanel } from "./evidence-panel";
 import { GithubPanel } from "./github-panel";
 import { ResumeUploader } from "./resume-uploader";
 
@@ -13,6 +14,7 @@ export function ResumeWorkspace() {
       <ResumeUploader onUploaded={() => setVersion((v) => v + 1)} />
       <ClaimsPanel version={version} />
       <GithubPanel />
+      <EvidencePanel />
     </>
   );
 }

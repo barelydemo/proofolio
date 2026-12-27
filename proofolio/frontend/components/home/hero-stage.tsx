@@ -56,7 +56,10 @@ const SCENE_CSS = `
   ${start + 10}%, 94% { opacity: 1; scale: 1; }
   98%, 100% { opacity: 0; scale: 0.97; }
 }`;
-}).join("")}`;
+}).join("")}
+@media (prefers-reduced-motion: reduce) {
+  .proof-scene * { animation: none !important; }
+}`;
 
 function Status({ status, icon }: { status: ProofStatus; icon: string }) {
   return (
@@ -86,7 +89,7 @@ function ProofScene() {
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none absolute inset-0 hidden xl:block"
+      className="proof-scene pointer-events-none absolute inset-0 hidden overflow-y-clip xl:block"
     >
       <style href="proof-scene" precedence="default">
         {SCENE_CSS}
@@ -115,6 +118,7 @@ function ProofScene() {
         className="absolute left-[69cqw] top-[14cqw] w-[19cqw] -rotate-2 overflow-hidden rounded-[1.2cqw] border border-[#D3E0CB] bg-white shadow-[0_1.2cqw_3cqw_rgba(73,99,68,0.18)]"
       >
         <div className="bg-[#DDEBD3] px-[1.3cqw] py-[1.4cqw]">
+          <p className="text-[1.2cqw] leading-[1.6cqw] text-[#496344]">Sample</p>
           <p className="text-[2cqw] font-medium leading-[2.4cqw] text-[#242824]">
             {SAMPLE_CANDIDATE.name}
           </p>

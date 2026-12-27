@@ -6,6 +6,7 @@ import { getAuth, requireAuth } from "./auth.js";
 import { resumeRouter } from "./resume.js";
 import { claimsRouter } from "./claims.js";
 import { githubRouter } from "./github/routes.js";
+import { evidenceRouter } from "./code-agent/routes.js";
 
 const app = express();
 app.use(cors({ origin: "http://localhost:3000" }));
@@ -46,6 +47,7 @@ app.get("/me", requireAuth, async (_req, res) => {
 app.use("/resume", resumeRouter);
 app.use("/claims", claimsRouter);
 app.use("/github", githubRouter);
+app.use("/evidence", evidenceRouter);
 
 // Last: turn errors into JSON. Logs only the message, never request data or keys.
 const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {

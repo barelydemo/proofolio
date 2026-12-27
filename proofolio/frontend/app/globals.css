@@ -1,6 +1,12 @@
 @import "tailwindcss";
 
+/* The site is light only. Older components still carry dark: classes; tie them to a .dark class
+   that is never set, so a dark OS setting cannot give dark backgrounds with dark text. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
+  color-scheme: light;
+
   /* Backgrounds */
   --background: #ffffff;
   --foreground: #242824;

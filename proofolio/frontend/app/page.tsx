@@ -30,7 +30,7 @@ export default function Home() {
               <div className="mt-12 max-w-[480px]">
                 <Link
                   href="/signup"
-                  className="flex h-[58px] w-full items-center justify-center rounded-full bg-[#496344] text-[15px] font-medium text-white transition-colors hover:bg-[#3B5237]"
+                  className={`flex h-[58px] w-full items-center justify-center rounded-full bg-[#496344] text-[15px] font-medium text-white transition-colors hover:bg-[#3B5237] ${focusRing}`}
                 >
                   Create your account →
                 </Link>
@@ -39,7 +39,7 @@ export default function Home() {
                   Already have an account?{" "}
                   <Link
                     href="/login"
-                    className="font-medium text-[#496344] underline underline-offset-4"
+                    className={`rounded-sm font-medium text-[#496344] underline underline-offset-4 ${focusRing}`}
                   >
                     Log in
                   </Link>
