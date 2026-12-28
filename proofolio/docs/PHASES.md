@@ -6,8 +6,9 @@ flowchart TD
     P1 --> P2["2. Code evidence"]
     P2 --> P3["3. Proof map"]
     P3 --> P4["4. Text viva"]
-    P4 --> P5["5. Admin dashboard"]
-    P5 --> P6["6. Voice viva"]
+    P4 --> P5A["5A. Recruiter basics"]
+    P5A --> P5B["5B. Recruiter dashboard"]
+    P5B --> P6["6. Voice viva"]
     P6 --> P7["7. Code task"]
     P7 --> P8["8. Demo video check"]
     P8 --> P9["9. Polish and launch"]
@@ -36,22 +37,45 @@ flowchart TD
 **Done when:** each skill shows file and line, or "no evidence found".
 
 ## Phase 3: Proof map
-- [ ] React Flow map
+- [ ] Proof map list page (`/proof-map`): every claimed skill with its rating, reason and evidence links
 - [ ] Click a skill to see evidence
+- Later, optional: a React Flow view of the same data
 
 **Done when:** the map works on a real repo.
 
 ## Phase 4: Text viva
-- [ ] Viva Agent with follow-up questions
+- [ ] Viva Agent with follow-up questions, one viva record per candidate
 - [ ] First version of Verdict Agent
 
-**Done when:** ratings change based on answers.
+**Done when:** ratings change based on answers (strong yellow becomes green or "not explained").
 
-## Phase 5: Admin dashboard
-- [ ] Candidate list and report view
-- [ ] Change ratings, add notes, record decision
+## Phase 5A: Recruiter basics
+- [ ] Recruiter access request and admin approval. The role is changed only by a service-role function, with an audit log; signup metadata is ignored
+- [ ] Jobs with required skills
+- [ ] Invites: copy link only, token stored as a hash, expiry and revoke
+- [ ] Invite acceptance needs a verified email that matches the invite
+- [ ] Share consent per recruiter, which the candidate can withdraw
+- [ ] Short extra viva for a job's required skills that were not covered ("Viva pending", never failed)
+- [ ] Record a decision (Advance, Hold, Reject with a note). The candidate sees only "Under review" or "Reviewed"
+- [ ] RLS rules and tests: a recruiter cannot read candidates who were not invited or did not share, or another recruiter's data
 
-**Done when:** an admin can fully review one candidate.
+**Done when:** a recruiter can invite one candidate, see their shared report and record a decision, and the RLS tests pass.
+
+## Phase 5B: Recruiter dashboard
+- [ ] Install Recharts (approved)
+- [ ] Overview cards: jobs, invites, completed vivas, pending decisions
+- [ ] Charts:
+  - [ ] candidate funnel
+  - [ ] skill match per job
+  - [ ] green/yellow/red split
+  - [ ] candidate comparison
+  - [ ] activity over time
+- [ ] Candidate table with search, filters and sort
+- [ ] Candidate detail page with proof map and viva transcript
+- [ ] Brand colours, smooth motion with reduced motion respected, mobile friendly, loading and empty states
+- [ ] Real data only; any sample data labelled "Sample"
+
+**Done when:** a recruiter can review and compare all candidates for a job from the dashboard, on desktop and mobile.
 
 ## Phase 6: Voice viva
 - [ ] Audio recording
@@ -74,7 +98,7 @@ flowchart TD
 
 ## Phase 9: Polish and launch
 - [ ] First deploy (Vercel and Render)
-- [ ] Animations, report share
+- [ ] Animations
 - [ ] Error and rate-limit handling
 - [ ] Full end-to-end test
 
