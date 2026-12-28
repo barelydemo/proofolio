@@ -599,3 +599,34 @@ describe("signals whose patterns were only imports still turn green on real use"
     expect((await scan([repoWith("r", { [path]: importOnly })], [skill]))[skill]!.status).not.toBe("strong");
   });
 });
+
+describe("Supabase: createClient only counts with a @supabase import", () => {
+  const NODE_REDIS = 'import { createClient } from "redis";\n\nexport const client = createClient({ url: process.env.REDIS_URL });\nawait client.connect();';
+
+  it("a node-redis createClient is not Supabase", async () => {
+    const by = await scan([repoWith("cache", { "src/cache.ts": NODE_REDIS })], ["Supabase"]);
+    expect(by.Supabase!.status).toBe("none");
+  });
+
+  it("Redis and Supabase each get only their own file", async () => {
+    const by = await scan([repoWith("app", { "src/cache.ts": NODE_REDIS, "src/auth.ts": SUPABASE_AUTH_TS })], ["Supabase", "Redis"]);
+    expect(by.Supabase!.evidence.map((e) => e.path)).toEqual(["src/auth.ts"]);
+    expect(by.Redis!.evidence.map((e) => e.path)).toEqual(["src/cache.ts"]);
+  });
+
+  it.each([
+    ["supabase-js createClient (proofolio/backend/src/auth.ts)", "src/auth.ts", SUPABASE_AUTH_TS, "createClient(env.SUPABASE_URL"],
+    ["@supabase/ssr createServerClient", "lib/supabase/server.ts", 'import { createServerClient } from "@supabase/ssr";\nexport const client = () => createServerClient(URL, KEY, { cookies });', "createServerClient(URL"],
+    ["Python create_client", "app/db.py", 'from supabase import create_client\n\nsupabase = create_client(url, key)', "create_client(url"],
+    ["a query on the client", "src/data.ts", 'export async function list(supabase) {\n  return supabase.from("resumes").select("*");\n}', 'supabase.from("resumes")'],
+  ])("%s is green", async (_n, path, code, line) => {
+    const by = await scan([repoWith("app", { [path]: code })], ["Supabase"]);
+    expect(by.Supabase!.status).toBe("strong");
+    expect(by.Supabase!.evidence[0]!.snippet).toContain(line);
+  });
+
+  it("only importing @supabase is yellow", async () => {
+    const by = await scan([repoWith("app", { "src/x.ts": 'import { createClient } from "@supabase/supabase-js";' })], ["Supabase"]);
+    expect(by.Supabase!.status).toBe("weak");
+  });
+});

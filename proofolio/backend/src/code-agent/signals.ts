@@ -112,7 +112,13 @@ const BUILT_IN: Record<string, SkillSignal> = {
     findUsage: usageAfterImport(['"redis"', "'redis'", '"@redis/client"', "'@redis/client'"], ["createClient("]) },
   sqlite: { extensions: [...JS_TS, ".py"], dependencies: ["sqlite3", "better-sqlite3"], codePatterns: ["sqlite3.connect(", "new Database(", "new sqlite3.Database(", "sqlite3", "better-sqlite3"] },
   prisma: { extensions: [".prisma", ...JS_TS], dependencies: ["prisma", "@prisma/client"], codePatterns: ["new PrismaClient(", "datasource db"] },
-  supabase: { extensions: [...JS_TS, ".py"], dependencies: ["@supabase/supabase-js", "supabase"], codePatterns: ["createClient(", "@supabase/"] },
+  supabase: {
+    extensions: [...JS_TS, ".py"],
+    dependencies: ["@supabase/supabase-js", "@supabase/ssr", "supabase"],
+    // createClient( is also Redis's: client factories count only in files that import Supabase.
+    codePatterns: ["supabase.from(", "supabase.auth.", "supabase.storage.", "supabase.rpc(", "@supabase/"],
+    findUsage: usageAfterImport(["@supabase/", "from supabase import", "import supabase"], ["createClient(", "createServerClient(", "createBrowserClient(", "create_client("]),
+  },
   firebase: { extensions: [...JS_TS], dependencies: ["firebase", "firebase-admin"], codePatterns: ["initializeApp(", "firebase/"] },
 
   mariadb: { extensions: [...JS_TS, ".py", ".java", ".sql", ".yml", ".yaml"], dependencies: ["mariadb"], codePatterns: ["mariadb://", "image: mariadb", 'from "mariadb"', "from 'mariadb'", "require('mariadb')", 'require("mariadb")', "import mariadb", "mariadb.createPool(", "mariadb.createConnection(", "mariadb.connect("] },
