@@ -630,3 +630,19 @@ describe("Supabase: createClient only counts with a @supabase import", () => {
     expect(by.Supabase!.status).toBe("weak");
   });
 });
+
+describe("evidence strength is saved for the proof map", () => {
+  it.each([
+    ["React", "src/App.tsx", 'import { useState } from "react";\nexport const A = () => useState(0);', "use"],
+    ["TypeScript", "src/server.ts", "export const port = 1;", "source"],
+    ["TypeScript", "next.config.ts", "export default {};", "setup"],
+    ["Tailwind CSS", "app/globals.css", '@import "tailwindcss";', "setup"],
+    ["React", "src/types.ts", 'import type { ReactNode } from "react";\nexport type P = { c: ReactNode };', "import"],
+    ["RBAC", "frontend/lib/auth.ts", 'if (user.role === "candidate") redirect("/consent");', "ui_check"],
+    ["Redis", "package.json", '{\n  "dependencies": {\n    "redis": "^4.0.0"\n  }\n}', "dependency"],
+    ["Docker", "Dockerfile", "FROM node:22", "use"],
+  ])("%s in %s -> %s", async (skill, path, content, strength) => {
+    const by = await scan([repoWith("r", { [path]: content })], [skill]);
+    expect(by[skill]!.evidence[0]!.strength).toBe(strength);
+  });
+});

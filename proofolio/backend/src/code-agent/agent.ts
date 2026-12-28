@@ -7,9 +7,14 @@ import { builtInSignal, nameOnlySignal, normalizeSkillName, type SkillSignal } f
 const MAX_EVIDENCE_PER_SKILL = 3;
 
 // How good a piece of evidence is (lower is better). Kept inside the scan, not saved.
-// 0 real use in app code, 1 app source file in the language: green.
-// 2 config or setup only, 3 dependency only: yellow.
+/**
+ * How strong one piece of evidence is. Saved with each evidence item so the proof map can explain
+ * a yellow result. use / source = green; setup, import, ui_check, dependency = yellow.
+ */
+export type Strength = "use" | "source" | "setup" | "import" | "ui_check" | "dependency";
+// Lower rank = better evidence. 0 real use, 1 app source file, 2 setup / import / UI check, 3 dependency.
 type Rank = 0 | 1 | 2 | 3;
+const RANK: Record<Strength, Rank> = { use: 0, source: 1, setup: 2, import: 2, ui_check: 2, dependency: 3 };
 const GREEN_MAX: Rank = 1;
 
 export type EvidenceKind = "code" | "file" | "dependency";
@@ -21,6 +26,7 @@ export type Evidence = {
   snippet: string; // secrets already masked
   url: string; // pinned to the commit SHA
   kind: EvidenceKind;
+  strength: Strength;
 };
 /** Why a skill has no search result: not_checked = AI busy/unusable answer, not_in_code = not something code can show. */
 export type UncheckedReason = "not_checked" | "not_in_code";
@@ -97,7 +103,8 @@ export async function runCodeAgent(input: { login: string; skills: string[] }, d
   type Ranked = { e: Evidence; rank: Rank };
   const evidence = new Map<string, Ranked[]>(skills.map((s) => [s, []]));
   // Keeps the best MAX_EVIDENCE_PER_SKILL items: better evidence replaces worse when full.
-  const add = (skill: string, e: Evidence, rank: Rank) => {
+  const add = (skill: string, e: Evidence) => {
+    const rank = RANK[e.strength];
     const list = evidence.get(skill)!;
     const same = list.findIndex((x) => x.e.repo === e.repo && x.e.path === e.path);
     if (same !== -1) {
@@ -170,7 +177,7 @@ export async function runCodeAgent(input: { login: string; skills: string[] }, d
         const ext = extOf(file.path);
         const isManifest = MANIFESTS.has(baseName(file.path));
         const isConfig = isManifest || isConfigFile(file.path);
-        const mk = (m: LineMatch, kind: EvidenceKind): Evidence => ({
+        const mk = (m: LineMatch, kind: EvidenceKind, strength: Strength): Evidence => ({
           repo: repo.name,
           path: file.path,
           line_start: m.lineStart,
@@ -178,6 +185,7 @@ export async function runCodeAgent(input: { login: string; skills: string[] }, d
           snippet: m.snippet,
           url: blobUrl(input.login, repo.name, tree.commitSha, file.path, m.lineStart, m.lineEnd),
           kind,
+          strength,
         });
 
         for (const skill of skills) {
@@ -185,35 +193,35 @@ export async function runCodeAgent(input: { login: string; skills: string[] }, d
           if (!sig) continue;
           const extOk = (sig.extensions ?? []).includes(ext);
           // In a config file only deployment-style skills count as real work.
-          const setupRank: Rank = sig.setupIsWork ? 0 : 2;
+          const setup: Strength = sig.setupIsWork ? "use" : "setup";
 
           if (matchesFile(file.path, sig.files)) {
             const m = findFirstMatch(content, sig.codePatterns ?? []) ?? snippetFromTop(content);
-            add(skill, mk(m, "file"), setupRank);
+            add(skill, mk(m, "file", setup));
             continue;
           }
           if (extOk) {
             const used = sig.findUsage?.(content, file.path) ?? findFirstMatch(content, sig.codePatterns ?? []);
             if (used) {
               // weak = real use that is not enough for green (e.g. a role check only in UI code).
-              add(skill, mk(used, "code"), isConfig ? setupRank : used.weak ? 2 : 0);
+              add(skill, mk(used, "code", isConfig ? setup : used.weak ? (used.weakWhy ?? "import") : "use"));
               continue;
             }
-            const setup = findFirstMatch(content, sig.setupPatterns ?? []);
-            if (setup) {
-              add(skill, mk(setup, "code"), 2);
+            const setupMatch = findFirstMatch(content, sig.setupPatterns ?? []);
+            if (setupMatch) {
+              add(skill, mk(setupMatch, "code", "setup"));
               continue;
             }
             // A source file in the language is enough, one per repo. A config file or a dependency
             // line from the same repo must not block a real source file.
             if (sig.languageOnly && !hasGreen(skill, repo.name)) {
-              add(skill, mk(snippetFromTop(content), "file"), isConfig ? 2 : 1);
+              add(skill, mk(snippetFromTop(content), "file", isConfig ? "setup" : "source"));
               continue;
             }
           }
           if (isManifest && sig.dependencies?.length) {
             const m = findDependency(file.path, content, sig.dependencies);
-            if (m) add(skill, mk(m, "dependency"), 3);
+            if (m) add(skill, mk(m, "dependency", "dependency"));
           }
         }
       }

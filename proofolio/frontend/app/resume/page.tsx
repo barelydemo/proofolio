@@ -27,5 +27,15 @@ export default function ResumePage() {
 async function CandidateGate() {
   const user = await requireConsentedUser();
   if (user.role !== "candidate") redirect("/dashboard");
-  return <ResumeWorkspace />;
+  return (
+    <>
+      <ResumeWorkspace />
+      <Link
+        href="/proof-map"
+        className="mt-10 inline-flex min-h-11 items-center self-start rounded-full border border-[#496344] px-6 text-[15px] font-medium text-[#496344] hover:bg-[#eaf0e6] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#496344]"
+      >
+        See your proof map
+      </Link>
+    </>
+  );
 }

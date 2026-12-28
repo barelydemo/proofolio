@@ -14,9 +14,9 @@ const RUN_TIMEOUT_MS = 10 * 60 * 1000;
 // Runs in this server process. On restart they are gone, so a "running" row without one here is treated as failed.
 const activeRuns = new Set<string>();
 
-const COLUMNS = "status, results, github_login, repos_scanned, error, claims_updated_at, started_at, finished_at";
+export const COLUMNS = "status, results, github_login, repos_scanned, error, claims_updated_at, started_at, finished_at";
 
-const rowSchema = z.object({
+export const rowSchema = z.object({
   status: z.enum(["running", "done", "partial", "failed"]),
   results: z.array(z.unknown()),
   github_login: z.string(),
@@ -31,7 +31,7 @@ const connectionSchema = z.object({ github_login: z.string() });
 
 const sameTime = (a: string | null, b: string | null) => a !== null && b !== null && new Date(a).getTime() === new Date(b).getTime();
 
-function effectiveStatus(userId: string, row: z.infer<typeof rowSchema>, now = Date.now()) {
+export function effectiveStatus(userId: string, row: z.infer<typeof rowSchema>, now = Date.now()) {
   if (row.status !== "running") return { status: row.status, error: row.error };
   const tooOld = now - new Date(row.started_at).getTime() > RUN_TIMEOUT_MS;
   if (!activeRuns.has(userId) || tooOld) return { status: "failed" as const, error: "The scan was interrupted. Try again." };

@@ -10,6 +10,8 @@ export type LineMatch = {
   snippet: string;
   /** Real use, but not enough for green (e.g. a role check that only changes the UI). */
   weak?: boolean;
+  /** Why it is weak: only an import line, or a role check that does not block access on the server. */
+  weakWhy?: "import" | "ui_check";
 };
 
 // Import / include lines: they name a package but do not show it being used.
@@ -31,7 +33,7 @@ export function findFirstMatch(content: string, patterns: string[]): LineMatch |
     if (!isImport(text)) return snippetAt(lines, i);
     if (firstImport === -1) firstImport = i;
   }
-  return firstImport === -1 ? null : { ...snippetAt(lines, firstImport), weak: true };
+  return firstImport === -1 ? null : { ...snippetAt(lines, firstImport), weak: true, weakWhy: "import" };
 }
 
 // For generic names shared by several packages (Supabase and Redis both have createClient):
@@ -202,7 +204,7 @@ export function findRoleCheck(content: string, path = ""): LineMatch | null {
     if (!ui && blocks) return snippetAt(lines, i);
     if (firstWeak === -1) firstWeak = i;
   }
-  return firstWeak === -1 ? null : { ...snippetAt(lines, firstWeak), weak: true };
+  return firstWeak === -1 ? null : { ...snippetAt(lines, firstWeak), weak: true, weakWhy: "ui_check" };
 }
 
 function snippetAt(lines: string[], index: number, before = SNIPPET_BEFORE): LineMatch {

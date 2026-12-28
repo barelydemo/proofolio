@@ -22,7 +22,7 @@ export default defineConfig({
     // Uses the session saved by "login".
     {
       name: "logged-in",
-      testMatch: /evidence\.spec\.ts/,
+      testMatch: /(evidence|proof-map)\.spec\.ts/,
       use: { ...devices["Desktop Chrome"], storageState: AUTH_FILE },
     },
   ],
