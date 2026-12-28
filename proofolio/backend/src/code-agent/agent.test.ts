@@ -30,6 +30,10 @@ const deps = (reader: RepoReader, generatePatterns: CodeAgentDeps["generatePatte
   log: () => {},
 });
 
+// Joined from parts so no key-shaped literal is in the source (see secrets.test.ts).
+const FAKE_DB_URL = ["postgres://admin:", "S3cretPw", "@db.example.com/app"].join("");
+const FAKE_OPENAI_KEY = ["sk-", "proj-", "abcdefghijklmnopqrstuvwx"].join("");
+
 const shop: FakeRepo = {
   name: "shop",
   fork: false,
@@ -37,7 +41,7 @@ const shop: FakeRepo = {
   files: {
     "package.json": '{\n  "dependencies": {\n    "react": "^19.0.0",\n    "redis": "^4.0.0"\n  }\n}',
     "src/App.tsx": 'import { useState } from "react";\nexport function App() {\n  const [n, setN] = useState(0);\n  return n;\n}',
-    "src/db.ts": 'const url = "postgres://admin:S3cretPw@db.example.com/app";\nconst apiKey = "sk-proj-abcdefghijklmnopqrstuvwx";\nimport { Pool } from "pg";',
+    "src/db.ts": `const url = "${FAKE_DB_URL}";\nconst apiKey = "${FAKE_OPENAI_KEY}";\nimport { Pool } from "pg";`,
     ".env": "SECRET=hunter2",
     ".env.local": "TOKEN=abc",
     "node_modules/react/index.js": "module.exports = {}",
@@ -73,7 +77,7 @@ describe("runCodeAgent", () => {
     expect(pg.status).toBe("strong");
     const snippet = pg.evidence.map((e) => e.snippet).join("\n");
     expect(snippet).not.toContain("S3cretPw");
-    expect(snippet).not.toContain("sk-proj-abcdefghijklmnopqrstuvwx");
+    expect(snippet).not.toContain(FAKE_OPENAI_KEY);
     expect(snippet).toContain("[secret]");
   });
 
@@ -248,10 +252,12 @@ describe("evidence quality: Tailwind", () => {
     expect(by["Tailwind CSS"]!.status).toBe("none");
   });
 
-  it("Next.js: next.config alone is yellow, a next/ import is green", async () => {
+  it("Next.js: next.config or a bare next/ import is yellow, real use is green", async () => {
     const cfg = { "next.config.ts": "const c = {};\nexport default c;" };
     expect((await scan([repoWith("n", cfg)], ["Next.js"]))["Next.js"]!.status).toBe("weak");
-    const used = { ...cfg, "app/page.tsx": 'import Link from "next/link";\nexport default function P() { return null; }' };
+    const importOnly = { ...cfg, "app/page.tsx": 'import Link from "next/link";\nexport default function P() { return null; }' };
+    expect((await scan([repoWith("n", importOnly)], ["Next.js"]))["Next.js"]!.status).toBe("weak");
+    const used = { ...cfg, "app/page.tsx": 'import Link from "next/link";\nexport default function P() {\n  return <Link href="/login">Log in</Link>;\n}' };
     const by = await scan([repoWith("n", used)], ["Next.js"]);
     expect(by["Next.js"]!.status).toBe("strong");
     expect(by["Next.js"]!.evidence[0]!.path).toBe("app/page.tsx");
@@ -287,7 +293,7 @@ describe("evidence quality: services provable by dependency or config", () => {
 
   it("Vercel: @vercel package used in code is green", async () => {
     const by = await scan(
-      [repoWith("v", { "app/layout.tsx": 'import { Analytics } from "@vercel/analytics/react";\nexport default function L() { return null; }' })],
+      [repoWith("v", { "app/layout.tsx": 'import { Analytics } from "@vercel/analytics/react";\nexport default function L() { return <Analytics />; }' })],
       ["Vercel"],
     );
     expect(by.Vercel!.status).toBe("strong");
@@ -413,5 +419,183 @@ describe("RBAC: unrelated throw after a role check", () => {
       ["RBAC"],
     );
     expect(by.RBAC!.status).toBe("weak");
+  });
+});
+
+// Exact cases from the real scan (2026-12-28) that were wrongly green.
+const SUPABASE_AUTH_TS = [
+  'import { createClient, type SupabaseClient } from "@supabase/supabase-js";',
+  'import type { RequestHandler, Response } from "express";',
+  'import { z } from "zod";',
+  'import { env } from "./env.js";',
+  "",
+  "// A Supabase client that acts as this user, so RLS applies to every query.",
+  "function createUserClient(token: string) {",
+  "  return createClient(env.SUPABASE_URL, env.SUPABASE_PUBLISHABLE_KEY, {",
+  "    global: { headers: { Authorization: `Bearer ${token}` } },",
+  "    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },",
+  "  });",
+  "}",
+].join("\n");
+const JARVIS_STT_PY = [
+  "import httpx",
+  "",
+  "class GroqStt:",
+  "    def transcribe(self, audio):",
+  "        try:",
+  "            resp = self._post(",
+  "                GROQ_URL,",
+  '                headers={"Authorization": f"Bearer {self._key}"},',
+  '                files={"file": ("speech.wav", audio, "audio/wav")},',
+  '                data={"model": GROQ_MODEL, "temperature": "0"},',
+  "                timeout=15,",
+  "            )",
+  "        except (OSError, httpx.HTTPError):",
+  "            return None",
+].join("\n");
+const EMBEDDINGS_TS = [
+  "export async function getEmbedding(text: string): Promise<number[]> {",
+  "  const apiKey = process.env.JINA_API_KEY",
+  "  const res = await fetch(JINA_URL, {",
+  "    method: 'POST',",
+  "    headers: {",
+  "      Authorization: `Bearer ${apiKey}`,",
+  "      'Content-Type': 'application/json',",
+  "      Accept: 'application/json',",
+  "    },",
+  "    body: JSON.stringify({ model: JINA_MODEL, input: [text] }),",
+  "  })",
+  "  return (await res.json()).data[0].embedding",
+  "}",
+].join("\n");
+const AUTH_CARD_TSX = [
+  'import type { ReactNode } from "react";',
+  'import { Source_Serif_4 } from "next/font/google";',
+  'import Image from "next/image";',
+  'import Link from "next/link";',
+  "",
+  'const serif = Source_Serif_4({ subsets: ["latin"] });',
+  "",
+  "type Props = { title: string; children: ReactNode };",
+  "",
+  "export function AuthCard({ title, children }: Props) {",
+  '  return <main className="flex"><h1>{title}</h1>{children}</main>;',
+  "}",
+].join("\n");
+const DB_CONFIG_TS = [
+  'import type { ClientConfig } from "pg";',
+  "",
+  '// Shared by src/lib/db.ts and scripts/*, so no "server-only" import here.',
+  "export function getPgConfig(): ClientConfig {",
+  "  const url = new URL(process.env.DATABASE_URL ?? \"\");",
+  '  url.searchParams.delete("sslmode");',
+  "  return { connectionString: url.toString(), ssl: { rejectUnauthorized: false } };",
+  "}",
+].join("\n");
+const CHECK_DB_TS = [
+  "// Run before the hackathon: npm run db:check",
+  'import { config } from "dotenv";',
+  'import { Client } from "pg";',
+  'import { getPgConfig } from "../src/lib/db-config";',
+  "",
+  'config({ path: ".env.local" });',
+  "",
+  "async function main() {",
+  "  const client = new Client(getPgConfig());",
+  "  await client.connect();",
+  "}",
+].join("\n");
+
+describe("false greens from the real scan", () => {
+  it("Redis: a Supabase createClient is not Redis", async () => {
+    const by = await scan([repoWith("proofolio", { "proofolio/backend/src/auth.ts": SUPABASE_AUTH_TS })], ["Redis"]);
+    expect(by.Redis!.status).toBe("none");
+  });
+  it("Redis: createClient from the redis package, and ioredis, are green", async () => {
+    const nodeRedis = 'import { createClient } from "redis";\n\nexport const client = createClient({ url: process.env.REDIS_URL });';
+    const ioredis = 'import Redis from "ioredis";\nexport const redis = new Redis(process.env.REDIS_URL);';
+    for (const code of [nodeRedis, ioredis]) {
+      const by = await scan([repoWith("cache", { "src/cache.ts": code })], ["Redis"]);
+      expect(by.Redis!.status).toBe("strong");
+      expect(by.Redis!.evidence[0]!.snippet).toMatch(/createClient\(\{|new Redis\(/);
+    }
+  });
+
+  it("JWT: a Bearer API key header is not JWT", async () => {
+    const by = await scan(
+      [repoWith("x", { "jarvis/assistant/stt.py": JARVIS_STT_PY, "unifiedops-brain/lib/embeddings.ts": EMBEDDINGS_TS, "src/auth.ts": SUPABASE_AUTH_TS })],
+      ["JWT"],
+    );
+    expect(by.JWT!.status).toBe("none");
+  });
+  it("JWT: signing or verifying a token is green", async () => {
+    for (const code of [
+      'import jwt from "jsonwebtoken";\nexport const issue = (id: string) => jwt.sign({ sub: id }, SECRET, { expiresIn: "1h" });',
+      'import { jwtVerify } from "jose";\nexport async function check(t: string) {\n  const { payload } = await jwtVerify(t, KEY);\n  return payload;\n}',
+    ]) {
+      const by = await scan([repoWith("auth", { "src/token.ts": code })], ["JWT"]);
+      expect(by.JWT!.status).toBe("strong");
+    }
+  });
+
+  it("React: only `import type { ReactNode }` is yellow, not green", async () => {
+    const by = await scan([repoWith("proofolio", { "proofolio/frontend/app/auth/auth-card.tsx": AUTH_CARD_TSX })], ["React.js"]);
+    expect(by["React.js"]!.status).toBe("weak");
+  });
+  it("React: a component using hooks is green, shown before the import-only file", async () => {
+    const hooks = 'import { useState } from "react";\nexport function Counter() {\n  const [n, setN] = useState(0);\n  return <button onClick={() => setN(n + 1)}>{n}</button>;\n}';
+    const by = await scan([repoWith("ui", { "app/auth-card.tsx": AUTH_CARD_TSX, "app/counter.tsx": hooks })], ["React.js"]);
+    expect(by["React.js"]!.status).toBe("strong");
+    expect(by["React.js"]!.evidence[0]!.path).toBe("app/counter.tsx");
+  });
+
+  it("PostgreSQL: only `import type { ClientConfig } from \"pg\"` is yellow", async () => {
+    const by = await scan([repoWith("kavach", { "src/lib/db-config.ts": DB_CONFIG_TS })], ["PostgreSQL"]);
+    expect(by.PostgreSQL!.status).toBe("weak");
+  });
+  it("PostgreSQL: new Client() from pg (kavach/scripts/check-db.ts) is green", async () => {
+    const by = await scan([repoWith("kavach", { "src/lib/db-config.ts": DB_CONFIG_TS, "scripts/check-db.ts": CHECK_DB_TS })], ["PostgreSQL"]);
+    expect(by.PostgreSQL!.status).toBe("strong");
+    expect(by.PostgreSQL!.evidence[0]!.path).toBe("scripts/check-db.ts");
+    expect(by.PostgreSQL!.evidence[0]!.snippet).toContain("new Client(getPgConfig())");
+  });
+});
+
+describe("REST APIs", () => {
+  it.each([
+    ["Express route", "src/routes.ts", 'import { Router } from "express";\nconst router = Router();\nrouter.get("/users", list);'],
+    ["FastAPI route", "api/main.py", 'from fastapi import FastAPI\napp = FastAPI()\n\n@app.get("/items")\ndef items():\n    return []'],
+    ["Next.js route handler", "app/api/users/route.ts", "export async function GET() {\n  return Response.json([]);\n}"],
+  ])("%s is green", async (_n, path, code) => {
+    const by = await scan([repoWith("api", { [path]: code })], ["REST APIs"]);
+    expect(by["REST APIs"]!).toMatchObject({ checked: true, status: "strong" });
+  });
+  it("calling an API with fetch is not building one", async () => {
+    const by = await scan([repoWith("web", { "src/load.ts": EMBEDDINGS_TS })], ["REST APIs"]);
+    expect(by["REST APIs"]!.status).toBe("none");
+  });
+});
+
+describe("signals whose patterns were only imports still turn green on real use", () => {
+  it.each([
+    ["numpy", "ml/stats.py", "import numpy as np\n\ndef norm(v):\n    return np.linalg.norm(np.array(v))"],
+    ["PyTorch", "ml/model.py", "import torch\nfrom torch import nn\n\nclass Net(nn.Module):\n    pass"],
+    ["TensorFlow", "ml/train.py", "import tensorflow as tf\n\nmodel = tf.keras.Sequential([])"],
+    ["SQLite", "src/db.js", 'import Database from "better-sqlite3";\nconst db = new Database("app.db");'],
+    ["MariaDB", "src/db.js", 'import mariadb from "mariadb";\nconst pool = mariadb.createPool({ host: "db" });'],
+    ["MySQL", "src/db.js", 'import mysql from "mysql2/promise";\nconst conn = await mysql.createConnection({ host: "db" });'],
+    ["AWS", "src/s3.ts", 'import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";\nconst s3 = new S3Client({ region: "ap-south-1" });'],
+    ["GCP", "src/storage.ts", 'import { Storage } from "@google-cloud/storage";\nconst storage = new Storage();'],
+    ["Azure", "src/blob.ts", 'import { BlobServiceClient } from "@azure/storage-blob";\nconst client = BlobServiceClient.fromConnectionString(conn);'],
+    ["Vercel", "app/layout.tsx", 'import { Analytics } from "@vercel/analytics/react";\nexport default function L({ children }) {\n  return <body>{children}<Analytics /></body>;\n}'],
+    ["Netlify", "netlify/functions/hello.ts", 'import type { Handler } from "@netlify/functions";\nexport const handler: Handler = async () => ({ statusCode: 200 });'],
+    ["Cloudflare", "src/worker.ts", 'import type { ExportedHandler } from "@cloudflare/workers-types";\nexport default { async fetch() { return new Response("ok"); } } satisfies ExportedHandler;'],
+    ["Node.js", "server/index.js", 'const http = require("http");\nhttp.createServer((req, res) => res.end("ok")).listen(3000);'],
+  ])("%s", async (skill, path, code) => {
+    const by = await scan([repoWith("r", { [path]: code })], [skill]);
+    expect(by[skill]!.status).toBe("strong");
+    // And the import line alone is only yellow.
+    const importOnly = code.split("\n")[0]!;
+    expect((await scan([repoWith("r", { [path]: importOnly })], [skill]))[skill]!.status).not.toBe("strong");
   });
 });

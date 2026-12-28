@@ -1,5 +1,5 @@
 // How to recognise a skill in code. All patterns are plain text (matched literally, not as regex).
-import { findRoleCheck, findTailwindClasses, type LineMatch } from "./matcher.js";
+import { findRoleCheck, findTailwindClasses, usageAfterImport, type LineMatch } from "./matcher.js";
 
 export type SkillSignal = {
   /** Files with these extensions count as evidence of a language skill and are searched for codePatterns. */
@@ -36,8 +36,27 @@ const TAILWIND: SkillSignal = {
 const NEXT: SkillSignal = {
   extensions: [...JS_TS],
   dependencies: ["next"],
-  codePatterns: ['from "next/', "from 'next/", "NextResponse.", "NextRequest", "usePathname(", "useSearchParams(", "export const metadata", "generateMetadata(", "revalidatePath(", "notFound()", '"use server"', "'use server'"],
+  codePatterns: ['from "next/', "from 'next/", "NextResponse.", "NextRequest", "<Link href=", "usePathname(", "useSearchParams(", "export const metadata", "generateMetadata(", "revalidatePath(", "notFound()", '"use server"', "'use server'"],
   files: ["next.config."],
+};
+
+const NODE: SkillSignal = {
+  extensions: [...JS_TS],
+  codePatterns: ["process.env", "http.createServer(", "module.exports", "process.argv", "__dirname", "require(", 'from "node:', "from 'node:"],
+  files: ["package.json"],
+};
+
+const REST_API: SkillSignal = {
+  extensions: [...JS_TS, ".py", ".java", ".kt", ".go"],
+  // Defining routes, not calling someone else's API with fetch().
+  codePatterns: [
+    "app.get(", "app.post(", "app.put(", "app.patch(", "app.delete(",
+    "router.get(", "router.post(", "router.put(", "router.patch(", "router.delete(",
+    "@app.get(", "@app.post(", "@app.put(", "@app.delete(", "@router.get(", "@router.post(", "@app.route(",
+    "@Get(", "@Post(", "@Put(", "@Patch(", "@Delete(", "@RestController", "@GetMapping(", "@PostMapping(",
+    "export async function GET(", "export async function POST(", "export function GET(",
+    "http.HandleFunc(", "r.GET(", "e.GET(",
+  ],
 };
 
 const BUILT_IN: Record<string, SkillSignal> = {
@@ -63,8 +82,9 @@ const BUILT_IN: Record<string, SkillSignal> = {
   vue: { extensions: [".vue", ...JS_TS], dependencies: ["vue"], codePatterns: ['from "vue"', "from 'vue'", "<template>"] },
   angular: { extensions: [".ts"], dependencies: ["@angular/core"], codePatterns: ["@angular/core", "@Component("] },
   svelte: { extensions: [".svelte", ...JS_TS], dependencies: ["svelte"], codePatterns: ["<script"] },
-  "node.js": { extensions: [...JS_TS], codePatterns: ["require(", "process.env", 'from "node:', "from 'node:"], files: ["package.json"] },
-  nodejs: { extensions: [...JS_TS], codePatterns: ["require(", "process.env", 'from "node:', "from 'node:"], files: ["package.json"] },
+  "node.js": NODE,
+  nodejs: NODE,
+  "rest apis": REST_API,
   express: { extensions: [...JS_TS], dependencies: ["express"], codePatterns: ["express()", "express.Router(", "router.get(", "router.post(", "app.listen(", "express.json(", 'from "express"', "require('express')", 'require("express")'] },
   nestjs: { extensions: [".ts"], dependencies: ["@nestjs/core"], codePatterns: ["@Controller(", "@Injectable(", "@Module(", "@Get(", "@Post(", "@UseGuards(", "@nestjs/"] },
   "tailwind css": TAILWIND,
@@ -77,23 +97,25 @@ const BUILT_IN: Record<string, SkillSignal> = {
   django: { extensions: [".py"], dependencies: ["django"], codePatterns: ["models.Model", "def get(self, request", "urlpatterns", "from django", "import django"] },
   flask: { extensions: [".py"], dependencies: ["flask"], codePatterns: ["@app.route(", "Flask(__name__)", "from flask import"] },
   fastapi: { extensions: [".py"], dependencies: ["fastapi"], codePatterns: ["@app.get(", "@app.post(", "@router.get(", "@router.post(", "APIRouter(", "FastAPI(", "from fastapi import"] },
-  pandas: { extensions: [".py"], dependencies: ["pandas"], codePatterns: ["import pandas", "pd.DataFrame"] },
-  numpy: { extensions: [".py"], dependencies: ["numpy"], codePatterns: ["import numpy"] },
-  pytorch: { extensions: [".py"], dependencies: ["torch"], codePatterns: ["import torch"] },
-  tensorflow: { extensions: [".py"], dependencies: ["tensorflow"], codePatterns: ["import tensorflow"] },
+  pandas: { extensions: [".py"], dependencies: ["pandas"], codePatterns: ["pd.DataFrame", "pd.read_csv(", "pd.read_excel(", "pd.concat(", "pd.merge(", "import pandas"] },
+  numpy: { extensions: [".py"], dependencies: ["numpy"], codePatterns: ["np.array(", "np.zeros(", "np.ones(", "np.arange(", "np.linalg.", "np.mean(", "numpy.array(", "import numpy"] },
+  pytorch: { extensions: [".py"], dependencies: ["torch"], codePatterns: ["nn.Module", "torch.tensor(", "torch.nn.", "torch.optim.", "torch.no_grad(", "import torch"] },
+  tensorflow: { extensions: [".py"], dependencies: ["tensorflow"], codePatterns: ["tf.keras", "tf.constant(", "tf.Variable(", "keras.Sequential(", "import tensorflow"] },
   spring: { extensions: [".java", ".kt"], dependencies: ["spring-boot"], codePatterns: ["@RestController", "@GetMapping(", "@PostMapping(", "@SpringBootApplication", "org.springframework"] },
   "spring boot": { extensions: [".java", ".kt"], dependencies: ["spring-boot"], codePatterns: ["@RestController", "@GetMapping(", "@PostMapping(", "@SpringBootApplication", "org.springframework"] },
 
-  postgresql: { extensions: [...JS_TS, ".py", ".go", ".java", ".sql", ".prisma", ".yml", ".yaml"], dependencies: ["pg", "postgres", "psycopg2", "psycopg2-binary", "asyncpg", "github.com/lib/pq", "github.com/jackc/pgx"], codePatterns: ['provider = "postgresql"', "postgres://", "postgresql://", 'from "pg"', "require('pg')", "psycopg2", "image: postgres"] },
-  mysql: { extensions: [...JS_TS, ".py", ".java", ".sql", ".yml", ".yaml"], dependencies: ["mysql", "mysql2", "pymysql", "mysqlclient"], codePatterns: ["mysql://", 'from "mysql2', "image: mysql"] },
+  postgresql: { extensions: [...JS_TS, ".py", ".go", ".java", ".sql", ".prisma", ".yml", ".yaml"], dependencies: ["pg", "postgres", "psycopg2", "psycopg2-binary", "asyncpg", "github.com/lib/pq", "github.com/jackc/pgx"], codePatterns: ['provider = "postgresql"', "postgres://", "postgresql://", 'from "pg"', "require('pg')", "psycopg2", "image: postgres", "asyncpg.connect(", "asyncpg.create_pool("], findUsage: usageAfterImport(['"pg"', "'pg'", '"postgres"', "'postgres'"], ["new Client(", "new Pool(", ".query(", "sql`"]) },
+  mysql: { extensions: [...JS_TS, ".py", ".java", ".sql", ".yml", ".yaml"], dependencies: ["mysql", "mysql2", "pymysql", "mysqlclient"], codePatterns: ["mysql://", "image: mysql", "mysql.createConnection(", "mysql.createPool(", "mysql.connector.connect(", "pymysql.connect(", 'from "mysql2'] },
   mongodb: { extensions: [...JS_TS, ".py", ".yml", ".yaml"], dependencies: ["mongodb", "mongoose", "pymongo", "motor"], codePatterns: ["mongoose.connect(", "new MongoClient(", "mongodb://", "mongodb+srv://", "mongoose.Schema", "image: mongo"] },
-  redis: { extensions: [...JS_TS, ".py", ".go", ".yml", ".yaml"], dependencies: ["redis", "ioredis", "@upstash/redis", "github.com/redis/go-redis"], codePatterns: ["createClient(", "new Redis(", "redis.Redis(", "redis://", "image: redis"] },
-  sqlite: { extensions: [...JS_TS, ".py"], dependencies: ["sqlite3", "better-sqlite3"], codePatterns: ["sqlite3", "better-sqlite3"] },
+  redis: { extensions: [...JS_TS, ".py", ".go", ".yml", ".yaml"], dependencies: ["redis", "ioredis", "@upstash/redis", "github.com/redis/go-redis"], // createClient( is also Supabase's: it counts only in files that import redis.
+    codePatterns: ["new Redis(", "redis.Redis(", "Redis.fromEnv(", "redis.from_url(", "redis://", "image: redis"],
+    findUsage: usageAfterImport(['"redis"', "'redis'", '"@redis/client"', "'@redis/client'"], ["createClient("]) },
+  sqlite: { extensions: [...JS_TS, ".py"], dependencies: ["sqlite3", "better-sqlite3"], codePatterns: ["sqlite3.connect(", "new Database(", "new sqlite3.Database(", "sqlite3", "better-sqlite3"] },
   prisma: { extensions: [".prisma", ...JS_TS], dependencies: ["prisma", "@prisma/client"], codePatterns: ["new PrismaClient(", "datasource db"] },
   supabase: { extensions: [...JS_TS, ".py"], dependencies: ["@supabase/supabase-js", "supabase"], codePatterns: ["createClient(", "@supabase/"] },
   firebase: { extensions: [...JS_TS], dependencies: ["firebase", "firebase-admin"], codePatterns: ["initializeApp(", "firebase/"] },
 
-  mariadb: { extensions: [...JS_TS, ".py", ".java", ".sql", ".yml", ".yaml"], dependencies: ["mariadb"], codePatterns: ["mariadb://", "image: mariadb", 'from "mariadb"', "from 'mariadb'", "require('mariadb')", 'require("mariadb")', "import mariadb"] },
+  mariadb: { extensions: [...JS_TS, ".py", ".java", ".sql", ".yml", ".yaml"], dependencies: ["mariadb"], codePatterns: ["mariadb://", "image: mariadb", 'from "mariadb"', "from 'mariadb'", "require('mariadb')", 'require("mariadb")', "import mariadb", "mariadb.createPool(", "mariadb.createConnection(", "mariadb.connect("] },
 
   rbac: {
     extensions: [...JS_TS, ".py", ".go", ".java", ".kt", ".cs", ".rb", ".php"],
@@ -109,17 +131,17 @@ const BUILT_IN: Record<string, SkillSignal> = {
   "github actions": { files: [".github/workflows/"], codePatterns: ["runs-on:", "uses: actions/"], setupIsWork: true },
   "ci/cd": { files: [".github/workflows/", ".gitlab-ci.yml", "Jenkinsfile"], codePatterns: ["runs-on:", "stages:", "pipeline"], setupIsWork: true },
   nginx: { files: ["nginx.conf", "nginx/"], codePatterns: ["server {", "proxy_pass"], setupIsWork: true },
-  vercel: { extensions: [...JS_TS], dependencies: ["vercel", "@vercel/analytics", "@vercel/speed-insights", "@vercel/og", "@vercel/postgres", "@vercel/kv", "@vercel/blob"], codePatterns: ["@vercel/"], files: ["vercel.json"], setupIsWork: true },
-  netlify: { extensions: [...JS_TS], dependencies: ["netlify-cli", "@netlify/functions"], codePatterns: ["@netlify/"], files: ["netlify.toml"], setupIsWork: true },
+  vercel: { extensions: [...JS_TS], dependencies: ["vercel", "@vercel/analytics", "@vercel/speed-insights", "@vercel/og", "@vercel/postgres", "@vercel/kv", "@vercel/blob"], codePatterns: ["<Analytics", "<SpeedInsights", "@vercel/"], files: ["vercel.json"], setupIsWork: true },
+  netlify: { extensions: [...JS_TS], dependencies: ["netlify-cli", "@netlify/functions"], codePatterns: ["export const handler: Handler", "getStore(", "@netlify/"], files: ["netlify.toml"], setupIsWork: true },
   heroku: { files: ["Procfile", "heroku.yml"], setupIsWork: true },
   railway: { files: ["railway.toml", "railway.json"], setupIsWork: true },
   render: { files: ["render.yaml"], setupIsWork: true },
   "fly.io": { files: ["fly.toml"], setupIsWork: true },
-  cloudflare: { extensions: [...JS_TS], dependencies: ["wrangler", "@cloudflare/workers-types"], codePatterns: ["@cloudflare/"], files: ["wrangler.toml", "wrangler.json", "wrangler.jsonc"], setupIsWork: true },
+  cloudflare: { extensions: [...JS_TS], dependencies: ["wrangler", "@cloudflare/workers-types"], codePatterns: ["ExportedHandler", "extends DurableObject", "caches.default", "@cloudflare/"], files: ["wrangler.toml", "wrangler.json", "wrangler.jsonc"], setupIsWork: true },
   postman: { files: ["*.postman_collection.json"], setupIsWork: true },
-  gcp: { extensions: [...JS_TS, ".py", ".go", ".java"], dependencies: ["@google-cloud/storage", "@google-cloud/firestore", "@google-cloud/pubsub", "google-cloud-storage", "google-cloud-firestore"], codePatterns: ["@google-cloud/", "from google.cloud"] },
-  azure: { extensions: [...JS_TS, ".py", ".cs", ".java"], dependencies: ["@azure/identity", "@azure/storage-blob", "azure-identity", "azure-storage-blob"], codePatterns: ["@azure/", "from azure.", "Azure."] },
-  aws: { extensions: [...JS_TS, ".py", ".tf", ".yml", ".yaml"], dependencies: ["aws-sdk", "@aws-sdk/client-s3", "boto3", "aws-cdk-lib"], codePatterns: ["@aws-sdk/", "aws-sdk", "boto3", 'provider "aws"', "AWS::"] },
+  gcp: { extensions: [...JS_TS, ".py", ".go", ".java"], dependencies: ["@google-cloud/storage", "@google-cloud/firestore", "@google-cloud/pubsub", "google-cloud-storage", "google-cloud-firestore"], codePatterns: ["new Storage(", "new Firestore(", "new PubSub(", "new BigQuery(", "storage.Client(", "firestore.Client(", "bigquery.Client(", "@google-cloud/", "from google.cloud"] },
+  azure: { extensions: [...JS_TS, ".py", ".cs", ".java"], dependencies: ["@azure/identity", "@azure/storage-blob", "azure-identity", "azure-storage-blob"], codePatterns: ["BlobServiceClient.", "new BlobServiceClient(", "DefaultAzureCredential(", "new CosmosClient(", "@azure/", "from azure.", "Azure."] },
+  aws: { extensions: [...JS_TS, ".py", ".tf", ".yml", ".yaml"], dependencies: ["aws-sdk", "@aws-sdk/client-s3", "boto3", "aws-cdk-lib"], codePatterns: ["new S3Client(", "new DynamoDBClient(", "new AWS.", "boto3.client(", "boto3.resource(", 'provider "aws"', "AWS::", "@aws-sdk/", "aws-sdk", "boto3"] },
   terraform: { extensions: [".tf"], codePatterns: ["resource \"", "provider \""], setupIsWork: true },
   git: { files: [".gitignore"], setupIsWork: true },
 
@@ -127,7 +149,8 @@ const BUILT_IN: Record<string, SkillSignal> = {
   css: { extensions: [".css", ".scss"], languageOnly: true },
   zod: { extensions: [...JS_TS], dependencies: ["zod"], codePatterns: ["z.object(", ".safeParse(", "z.string(", "z.enum(", 'from "zod"', "from 'zod'"] },
   "tanstack query": { extensions: [...JS_TS], dependencies: ["@tanstack/react-query", "react-query"], codePatterns: ["@tanstack/react-query", "useQuery(", "useMutation(", "QueryClient("] },
-  jwt: { extensions: [...JS_TS, ".py", ".go", ".java"], dependencies: ["jsonwebtoken", "jose", "pyjwt", "jwt", "github.com/golang-jwt/jwt"], codePatterns: ["jwt.sign(", "jwt.verify(", "jwtVerify(", "SignJWT", "jwt.encode(", "jwt.decode(", "Bearer "] },
+  jwt: { extensions: [...JS_TS, ".py", ".go", ".java"], dependencies: ["jsonwebtoken", "jose", "pyjwt", "jwt", "github.com/golang-jwt/jwt"], // Not "Bearer ": that is also how API keys are sent.
+    codePatterns: ["jwt.sign(", "jwt.verify(", "jwtVerify(", "new SignJWT(", "jwtDecode(", "jwtService.sign", "JwtService", "jwt.encode(", "jwt.decode("] },
   bullmq: { extensions: [...JS_TS], dependencies: ["bullmq"], codePatterns: ['from "bullmq"', "from 'bullmq'", "new Queue(", "new Worker("] },
   mongoose: { extensions: [...JS_TS], dependencies: ["mongoose"], codePatterns: ["mongoose.connect(", "mongoose.Schema", "new Schema(", "mongoose.model("] },
   drizzle: { extensions: [...JS_TS], dependencies: ["drizzle-orm", "drizzle-kit"], codePatterns: ["drizzle-orm", "pgTable(", "drizzle("], files: ["drizzle.config."] },
@@ -197,6 +220,11 @@ const ALIASES: Record<string, string> = {
   "google cloud platform": "gcp",
   "microsoft azure": "azure",
   "render.com": "render",
+  "rest api": "rest apis",
+  "restful api": "rest apis",
+  "restful apis": "rest apis",
+  "rest": "rest apis",
+  "restful": "rest apis",
   "role based access control": "rbac",
   "role-based access control": "rbac",
   "role based access": "rbac",
@@ -237,3 +265,6 @@ export function nameOnlySignal(skill: string): SkillSignal | null {
   if (!/^[a-z0-9][a-z0-9.+-]{2,39}$/.test(name)) return null;
   return { extensions: [], dependencies: [name], files: ["json", "toml", "yaml", "yml"].map((e) => `${name}.${e}`) };
 }
+
+/** Read-only view of the built-in list, for tests. */
+export const BUILT_IN_SIGNALS: Readonly<Record<string, Readonly<SkillSignal>>> = BUILT_IN;

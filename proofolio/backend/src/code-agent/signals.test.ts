@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { builtInSignal, nameOnlySignal } from "./signals.js";
+import { BUILT_IN_SIGNALS, builtInSignal, nameOnlySignal } from "./signals.js";
 
 describe("builtInSignal aliases", () => {
   it.each([
@@ -70,4 +70,21 @@ describe("usage patterns beyond imports", () => {
     ["Vitest", "vi.fn("],
     ["React", "useActionState("],
   ])("%s has usage pattern %s", (skill, pattern) => expect(builtInSignal(skill)!.codePatterns).toContain(pattern));
+});
+
+describe("every built-in signal can show real use, not only imports", () => {
+  // Import-shaped: an import keyword, a package path, or just a package name from `dependencies`.
+  const importLike = (p: string, deps: string[]) =>
+    /^(?:from |import |require\(|using )/.test(p) || /^@[\w.-]+\//.test(p) || p.endsWith("/") || deps.includes(p) || /^["']?[\w.@/-]+["']?$/.test(p) && deps.includes(p.replace(/["']/g, ""));
+
+  it.each(Object.entries(BUILT_IN_SIGNALS))("%s", (_name, sig) => {
+    if (!sig.codePatterns?.length || sig.findUsage) return;
+    const usage = sig.codePatterns.filter((p) => !importLike(p, sig.dependencies ?? []) && !/^(?:from|import) /.test(p) && !/^["']?from ["']/.test(p));
+    expect(usage, `usage patterns for ${_name}`).not.toEqual([]);
+  });
+
+  it("Redis and JWT no longer use the generic patterns from the false greens", () => {
+    expect(builtInSignal("Redis")!.codePatterns).not.toContain("createClient(");
+    expect(builtInSignal("JWT")!.codePatterns).not.toContain("Bearer ");
+  });
 });

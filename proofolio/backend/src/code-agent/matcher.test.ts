@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findFirstMatch, findRoleCheck, findTailwindClasses, snippetFromTop } from "./matcher.js";
+import { findFirstMatch, findRoleCheck, findTailwindClasses, snippetFromTop, usageAfterImport } from "./matcher.js";
 
 describe("findTailwindClasses", () => {
   it.each([
@@ -190,5 +190,23 @@ describe("findRoleCheck: the block must be guarded by the role condition", () =>
     const m = findRoleCheck(code, backend);
     expect(m).not.toBeNull();
     expect(m!.weak).toBeFalsy();
+  });
+});
+
+describe("findFirstMatch: import-only matches are weak", () => {
+  it("marks a match that is only an import line as weak", () => {
+    expect(findFirstMatch('import type { ReactNode } from "react";\nconst a = 1;', ['from "react"'])!.weak).toBe(true);
+    expect(findFirstMatch('const pg = require("pg");', ['require("pg")'])!.weak).toBe(true);
+  });
+  it("a usage line is not weak", () => {
+    expect(findFirstMatch('import { useState } from "react";\nconst [a] = useState(0);', ['from "react"', "useState("])!.weak).toBeFalsy();
+  });
+});
+
+describe("usageAfterImport", () => {
+  const redis = usageAfterImport(['"redis"', "'redis'"], ["createClient("]);
+  it("matches usage only when the file imports the package", () => {
+    expect(redis('import { createClient } from "redis";\nconst c = createClient();', "a.ts")!.line).toBe(2);
+    expect(redis('import { createClient } from "@supabase/supabase-js";\nconst c = createClient(url, key);', "a.ts")).toBeNull();
   });
 });

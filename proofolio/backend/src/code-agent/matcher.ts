@@ -18,7 +18,8 @@ const IMPORT_LINE =
 const isImport = (line: string) => IMPORT_LINE.test(line);
 
 // Finds the first line containing any of the patterns (plain text, case-sensitive).
-// A line that uses the skill wins over an import line; the import is used only if nothing else matches.
+// A line that uses the skill wins over an import line. If only an import matches, it is returned
+// as weak: importing a package (or only its types) does not show it being used.
 // Returns a short snippet around it, with secrets masked.
 export function findFirstMatch(content: string, patterns: string[]): LineMatch | null {
   if (patterns.length === 0) return null;
@@ -30,7 +31,18 @@ export function findFirstMatch(content: string, patterns: string[]): LineMatch |
     if (!isImport(text)) return snippetAt(lines, i);
     if (firstImport === -1) firstImport = i;
   }
-  return firstImport === -1 ? null : snippetAt(lines, firstImport);
+  return firstImport === -1 ? null : { ...snippetAt(lines, firstImport), weak: true };
+}
+
+// For generic names shared by several packages (Supabase and Redis both have createClient):
+// the usage patterns count only in a file that imports one of the given packages.
+export function usageAfterImport(importMarkers: string[], patterns: string[]) {
+  return (content: string, _path: string): LineMatch | null => {
+    const imported = content.split(/\r?\n/).some((l) => isImport(l) && importMarkers.some((m) => l.includes(m)));
+    if (!imported) return null;
+    const m = findFirstMatch(content, patterns);
+    return m && !m.weak ? m : null;
+  };
 }
 
 // Snippet from the start of the code (used when the file itself is the evidence): skips blank
