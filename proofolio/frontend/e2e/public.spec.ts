@@ -67,7 +67,7 @@ test.describe("1. Home page", () => {
 });
 
 test.describe("2. Protected pages when logged out", () => {
-  for (const path of ["/dashboard", "/consent", "/resume", "/github", "/reset-password"]) {
+  for (const path of ["/dashboard", "/consent", "/resume", "/proof-map", "/assessments", "/history", "/github", "/reset-password"]) {
     test(`${path} redirects to /login`, async ({ page }) => {
       await page.goto(path);
       await expect(page).toHaveURL(/\/login$/);

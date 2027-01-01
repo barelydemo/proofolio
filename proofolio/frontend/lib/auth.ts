@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -8,15 +9,19 @@ import { createClient } from "@/lib/supabase/server";
 export type CurrentUser = {
   id: string;
   email: string | null;
+  /** From signup metadata, which users can edit. Display only, never for access checks. */
+  name: string | null;
   role: "candidate" | "admin";
   hasConsent: boolean;
 };
 
+const metadataSchema = z.object({ full_name: z.string().trim().min(1) });
 const profileSchema = z.object({ role: z.enum(["candidate", "admin"]) });
 
 // Reads the logged-in user, their role and consent. Redirects to /login if not logged in.
 // Call it inside a <Suspense> boundary: it reads request data.
-export async function getCurrentUser(): Promise<CurrentUser> {
+// cache(): the page and the avatar menu share one lookup per request.
+export const getCurrentUser = cache(async (): Promise<CurrentUser> => {
   // Request-time work: Supabase auth reads the clock (Date.now()).
   await connection();
   const supabase = await createClient();
@@ -44,13 +49,16 @@ export async function getCurrentUser(): Promise<CurrentUser> {
     throw new Error("Could not load your consent status. Try again.");
   }
 
+  const metadata = metadataSchema.safeParse(claims.user_metadata);
+
   return {
     id: claims.sub,
     email: typeof claims.email === "string" ? claims.email : null,
+    name: metadata.success ? metadata.data.full_name : null,
     role: profile.data.role,
     hasConsent: consentRes.data !== null,
   };
-}
+});
 
 // For pages candidates may only see after giving consent. Admins always pass.
 export async function requireConsentedUser(): Promise<CurrentUser> {

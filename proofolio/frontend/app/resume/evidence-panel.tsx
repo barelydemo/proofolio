@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { z } from "zod";
+import { PanelCard } from "@/components/app/panel-card";
+import { BUTTON, CARD, ERROR_TEXT, Icon, TEXT_LINK } from "@/components/app/ui";
 import { apiFetch, readApiError } from "@/lib/api";
 
 const POLL_MS = 3000;
@@ -50,15 +52,15 @@ type Scan = z.infer<typeof scanSchema>;
 type Result = z.infer<typeof resultSchema>;
 
 const STATUS_VIEW: Record<Result["status"], { icon: string; label: string; className: string }> = {
-  strong: { icon: "🟢", label: "Found in code", className: "text-green-700 dark:text-green-400" },
-  weak: { icon: "🟡", label: "Only in setup or dependencies", className: "text-yellow-700 dark:text-yellow-400" },
-  none: { icon: "🔴", label: "No evidence found", className: "text-red-700 dark:text-red-400" },
+  strong: { icon: "🟢", label: "Found in code", className: "text-green-700" },
+  weak: { icon: "🟡", label: "Only in setup or dependencies", className: "text-[#7D5A12]" },
+  none: { icon: "🔴", label: "No evidence found", className: "text-red-700" },
 };
 
 // Grey, not red: these skills were not searched, so "no evidence" would be wrong.
 const UNCHECKED_VIEW = {
-  not_checked: { icon: "⚪", label: "Could not check this skill", className: "text-zinc-500" },
-  not_in_code: { icon: "⚪", label: "Not something code can show", className: "text-zinc-500" },
+  not_checked: { icon: "⚪", label: "Could not check this skill", className: "text-[#5F665E]" },
+  not_in_code: { icon: "⚪", label: "Not something code can show", className: "text-[#5F665E]" },
 } as const;
 
 function viewFor(r: Result) {
@@ -117,70 +119,64 @@ export function EvidencePanel() {
   const results = scan ? [...scan.results].sort((a, b) => rank(a) - rank(b)) : [];
 
   return (
-    <section className="mt-12 border-t border-zinc-200 pt-8 dark:border-zinc-800">
-      <h2 className="text-2xl font-semibold">Evidence in your code</h2>
-      <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
-        We read your own public repositories (not forks) and look for code that uses each skill. Your code is only
-        read, never run. Anything that looks like a password or key is hidden.
-      </p>
+    <>
+      <PanelCard
+        icon={<Icon name="layers" className="size-7" />}
+        title="Evidence in your code"
+        text="We read your own public repositories (not forks) and look for code that uses each skill. Your code is only read, never run. Anything that looks like a password or key is hidden."
+      >
+        {error && (
+          <p role="alert" className={ERROR_TEXT}>
+            {error}
+          </p>
+        )}
+        {scan?.stale && <p className="text-sm text-[#7D5A12]">Your skills changed since this scan. Find evidence again.</p>}
+        {scan?.status === "partial" && (
+          <p className="text-sm text-[#7D5A12]">
+            The scan stopped early to stay within GitHub limits. Results below are from the part that was read.
+          </p>
+        )}
+        {scan?.status === "failed" && <p className={ERROR_TEXT}>{scan.error ?? "The scan failed. Try again."}</p>}
 
-      {error && (
-        <p role="alert" className="mt-3 text-sm text-red-600">
-          {error}
-        </p>
-      )}
-      {scan?.stale && <p className="mt-3 text-sm text-amber-700">Your skills changed since this scan. Find evidence again.</p>}
-      {scan?.status === "partial" && (
-        <p className="mt-3 text-sm text-amber-700">
-          The scan stopped early to stay within GitHub limits. Results below are from the part that was read.
-        </p>
-      )}
-      {scan?.status === "failed" && <p className="mt-3 text-sm text-red-600">{scan.error ?? "The scan failed. Try again."}</p>}
-
-      <div className="mt-4">
-        <button
-          type="button"
-          onClick={start}
-          disabled={starting || running}
-          className="inline-flex h-11 cursor-pointer items-center rounded-full bg-[#496344] px-6 text-[15px] font-medium text-white shadow-sm transition-colors hover:bg-[#3B5237] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#496344] disabled:cursor-default disabled:opacity-60"
-        >
+        <button type="button" onClick={start} disabled={starting || running} className={BUTTON}>
           {running ? "Reading your repositories..." : starting ? "Starting..." : scan ? "Find evidence again" : "Find evidence"}
         </button>
-      </div>
+      </PanelCard>
 
       {results.length > 0 && !running && (
-        <>
-          <ul className="mt-6 space-y-3">
+        <section className={`${CARD} min-w-0 p-6 lg:order-2 lg:col-span-3`}>
+          <h2 className="font-serif text-2xl">What we found</h2>
+          <ul className="mt-4 space-y-3">
             {results.map((r) => (
               <SkillRow key={r.skill} result={r} />
             ))}
           </ul>
-          <p className="mt-4 text-xs text-zinc-500">
+          <p className="mt-4 text-sm text-[#5F665E]">
             Yellow means we only found setup files or a package list, not code that uses the skill. Red means no evidence in your public repos, not that the claim is false. Grey means the skill was not searched. A person reviews every result.
           </p>
-        </>
+        </section>
       )}
-    </section>
+    </>
   );
 }
 
 function SkillRow({ result }: { result: Result }) {
   const view = viewFor(result);
   return (
-    <li className="rounded border border-zinc-200 p-3 dark:border-zinc-800">
+    <li className="rounded-2xl border border-[#E3E4DC] bg-white p-4">
       <details>
-        <summary className="flex cursor-pointer flex-wrap items-center gap-2">
+        <summary className="flex min-h-8 cursor-pointer flex-wrap items-center gap-2">
           <span aria-hidden>{view.icon}</span>
           <span className="font-medium">{result.skill}</span>
           <span className={`text-sm ${view.className}`}>{view.label}</span>
           {result.evidence.length > 0 && (
-            <span className="text-xs text-zinc-500">
+            <span className="text-xs text-[#5F665E]">
               {result.evidence.length} {result.evidence.length === 1 ? "place" : "places"}
             </span>
           )}
         </summary>
         {result.evidence.length === 0 ? (
-          <p className="mt-2 text-sm text-zinc-500">
+          <p className="mt-2 text-sm text-[#5F665E]">
             {!result.checked
               ? result.reason === "not_in_code"
                 ? "This skill is not visible in code. The viva will cover it."
@@ -191,10 +187,10 @@ function SkillRow({ result }: { result: Result }) {
           <ul className="mt-3 space-y-3">
             {result.evidence.map((e) => (
               <li key={`${e.repo}/${e.path}`}>
-                <a href={e.url} target="_blank" rel="noopener noreferrer" className="text-sm underline">
+                <a href={e.url} target="_blank" rel="noopener noreferrer" className={`${TEXT_LINK} text-sm wrap-anywhere`}>
                   {e.repo}/{e.path} (lines {e.lineStart}–{e.lineEnd})
                 </a>
-                <pre className="mt-1 overflow-x-auto rounded border border-zinc-200 bg-zinc-50 p-2 text-xs leading-relaxed text-zinc-800">
+                <pre className="mt-1 overflow-x-auto rounded border border-[#E3E4DC] bg-[#F7F7F2] p-2 text-xs leading-relaxed text-zinc-800">
                   <code>{e.snippet}</code>
                 </pre>
               </li>

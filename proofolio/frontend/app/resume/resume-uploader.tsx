@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useRef, useState, type DragEvent, type FormEvent } from "react";
 import { z } from "zod";
+import { BUTTON, CARD, ERROR_TEXT, Icon, TEXT_LINK } from "@/components/app/ui";
 import { apiFetch, readApiError } from "@/lib/api";
 
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -30,6 +31,10 @@ type Resume = z.infer<typeof resumeSchema>;
 export function ResumeUploader({ onUploaded }: { onUploaded?: () => void }) {
   const [resume, setResume] = useState<Resume | null>(null);
   const [name, setName] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const nameId = useId();
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -59,13 +64,21 @@ export function ResumeUploader({ onUploaded }: { onUploaded?: () => void }) {
     };
   }, []);
 
-  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+  function handleDrop(e: DragEvent<HTMLLabelElement>) {
+    e.preventDefault();
+    setDragging(false);
+    const dropped = e.dataTransfer.files[0];
+    if (!dropped) return;
+    setError(null);
+    setFile(dropped);
+  }
+
+  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError(null);
-    const file = new FormData(e.currentTarget).get("resume");
 
     // Quick checks here; the backend checks everything again.
-    if (!(file instanceof File) || file.size === 0) return setError("Choose a PDF file.");
+    if (!file || file.size === 0) return setError("Choose a PDF file.");
     if (file.type !== "application/pdf" && !file.name.toLowerCase().endsWith(".pdf")) {
       return setError("Only PDF files are allowed.");
     }
@@ -87,6 +100,8 @@ export function ResumeUploader({ onUploaded }: { onUploaded?: () => void }) {
       const parsed = resumeSchema.safeParse(await res.json());
       if (!parsed.success) return setError("Unexpected response from the server.");
       setResume(parsed.data);
+      setFile(null);
+      if (inputRef.current) inputRef.current.value = "";
       onUploaded?.();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Upload failed. Try again.");
@@ -96,72 +111,110 @@ export function ResumeUploader({ onUploaded }: { onUploaded?: () => void }) {
   }
 
   return (
-    <div className="mt-8 flex flex-col gap-8">
-      <form onSubmit={handleSubmit} className="flex flex-col gap-4 rounded-lg border border-zinc-200 p-6 dark:border-zinc-800">
-        <label className="flex flex-col gap-2 text-sm font-medium">
-          Name as on resume
+    <div className="mt-6">
+      <form onSubmit={handleSubmit} className={`${CARD} grid gap-6 p-4 sm:p-5 lg:grid-cols-[1.5fr_1fr] lg:gap-0`}>
+        <label
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDragging(true);
+          }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={handleDrop}
+          className={`flex min-h-56 cursor-pointer flex-col items-center justify-center rounded-[20px] border-2 border-dashed px-4 py-6 text-center transition-colors focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[#496344] ${
+            dragging ? "border-[#496344] bg-[#E6EDDC]" : "border-[#A9BB98] bg-[#F4F6EF] hover:bg-[#EEF2E8]"
+          }`}
+        >
           <input
+            ref={inputRef}
+            type="file"
+            accept="application/pdf,.pdf"
+            className="sr-only"
+            aria-label={resume ? "Replace your resume" : "Your resume"}
+            onChange={(e) => {
+              setError(null);
+              setFile(e.target.files?.[0] ?? null);
+            }}
+          />
+          <Icon name="upload" className="size-14 text-[#496344]" />
+          {file ? (
+            <>
+              <span className="mt-3 max-w-full text-lg font-medium wrap-anywhere">{file.name}</span>
+              <span className="mt-1">Click to choose another file</span>
+            </>
+          ) : (
+            <>
+              <span className="mt-3 text-lg font-medium">
+                {resume ? "Drop a new PDF to replace your resume" : "Drag and drop your resume here"}
+              </span>
+              <span className="mt-1">or click to browse</span>
+            </>
+          )}
+          <span className="mt-4 text-[15px] text-[#555C54]">PDF only · Max 5 MB · Up to 10 pages</span>
+        </label>
+
+        <div className="flex flex-col justify-center lg:ml-8 lg:border-l lg:border-[#E3E4DC] lg:pl-8">
+          <label htmlFor={nameId} className="font-medium">
+            Name as on resume
+          </label>
+          <input
+            id={nameId}
             type="text"
             name="candidateName"
             required
             minLength={2}
             maxLength={100}
             autoComplete="name"
+            placeholder="Your full name"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            className="rounded border border-zinc-300 px-3 py-2 font-normal dark:border-zinc-700 dark:bg-zinc-900"
+            className="mt-2.5 h-12 w-full rounded-lg border border-[#CDD3C4] bg-white px-4 outline-none placeholder:text-[#6A7169] focus:border-[#496344] focus:ring-1 focus:ring-[#496344]"
           />
-          <span className="text-xs font-normal text-zinc-500">
+          <p className="mt-3 flex gap-2.5 text-[15px] text-[#555C54]">
+            <Icon name="info" className="mt-0.5 size-5 text-[#496344]" />
             We remove your name, email, phone and links before any AI reads your resume.
-          </span>
-        </label>
-        <label className="flex flex-col gap-2 text-sm font-medium">
-          {resume ? "Replace your resume (PDF, max 5 MB, 10 pages)" : "Your resume (PDF, max 5 MB, 10 pages)"}
-          <input
-            type="file"
-            name="resume"
-            accept="application/pdf,.pdf"
-            required
-            className="text-sm file:mr-3 file:rounded file:border-0 file:bg-zinc-200 file:px-3 file:py-2 dark:file:bg-zinc-800"
-          />
-        </label>
-
-        {error && (
-          <p role="alert" className="text-sm text-red-600">
-            {error}
           </p>
-        )}
 
-        <button
-          type="submit"
-          disabled={uploading}
-          className="self-start rounded bg-black px-5 py-2 text-white disabled:opacity-50 dark:bg-white dark:text-black"
-        >
-          {uploading ? "Uploading and reading..." : "Upload resume"}
-        </button>
+          {error && (
+            <p role="alert" className={`${ERROR_TEXT} mt-3`}>
+              {error}
+            </p>
+          )}
+
+          <button type="submit" disabled={uploading} className={`${BUTTON} mt-5 sm:self-start`}>
+            {uploading ? (
+              "Uploading and reading..."
+            ) : (
+              <>
+                Upload resume <span aria-hidden="true">→</span>
+              </>
+            )}
+          </button>
+        </div>
       </form>
 
       {loading ? (
-        <p className="text-sm text-zinc-500">Loading your resume...</p>
+        <p className="mt-4 text-[15px] text-[#5F665E]">Loading your resume...</p>
       ) : resume ? (
-        <section aria-live="polite">
-          <h2 className="text-lg font-semibold">Uploaded resume</h2>
-          <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
-            {resume.fileName}, {resume.pageCount} {resume.pageCount === 1 ? "page" : "pages"},{" "}
-            {(resume.sizeBytes / 1024).toFixed(0)} KB. Updated{" "}
+        <section aria-live="polite" className={`${CARD} mt-4 px-5 py-3`}>
+          <h2 className="sr-only">Uploaded resume</h2>
+          <p className="text-[15px] text-[#555C54]">
+            <strong className="font-medium text-[#242824] wrap-anywhere">{resume.fileName}</strong>, {resume.pageCount}{" "}
+            {resume.pageCount === 1 ? "page" : "pages"}, {(resume.sizeBytes / 1024).toFixed(0)} KB. Updated{" "}
             {new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(
               new Date(resume.updatedAt),
             )}
             .
           </p>
-          <h3 className="mt-4 text-sm font-semibold">Text we read (first part)</h3>
-          <pre className="mt-2 max-h-80 overflow-auto whitespace-pre-wrap rounded bg-zinc-100 p-4 text-sm dark:bg-zinc-900">
-            {resume.preview}
-          </pre>
+          <details>
+            <summary className={`${TEXT_LINK} inline-flex min-h-11 cursor-pointer items-center text-[15px]`}>
+              See the text we read (first part)
+            </summary>
+            <pre className="mb-2 max-h-80 overflow-auto rounded-xl bg-[#F4F6EF] p-4 text-sm whitespace-pre-wrap">
+              {resume.preview}
+            </pre>
+          </details>
         </section>
-      ) : (
-        <p className="text-sm text-zinc-500">No resume uploaded yet.</p>
-      )}
+      ) : null}
     </div>
   );
 }

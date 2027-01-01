@@ -47,7 +47,7 @@ export function GithubCallback() {
   if (error) {
     return (
       <div className="mt-6 flex flex-col gap-4">
-        <p role="alert" className="text-red-600">
+        <p role="alert" className="text-[#9B3A35]">
           {error}
         </p>
         <Link href="/resume" className="text-sm underline">
@@ -56,5 +56,5 @@ export function GithubCallback() {
       </div>
     );
   }
-  return <p className="mt-6 text-zinc-600 dark:text-zinc-400">Connecting your GitHub account...</p>;
+  return <p className="mt-6 text-[#5F665E]">Connecting your GitHub account...</p>;
 }

@@ -2,7 +2,12 @@
 
 import { useEffect, useState } from "react";
 import { z } from "zod";
+import { PanelCard } from "@/components/app/panel-card";
+import { BUTTON, CARD, ERROR_TEXT, FOCUS, Icon } from "@/components/app/ui";
 import { apiFetch, readApiError } from "@/lib/api";
+
+// The card shows a few skills; the block below shows all of them.
+const CARD_SKILLS = 5;
 
 const CATEGORY_LABEL: Record<string, string> = {
   language: "Languages",
@@ -93,77 +98,89 @@ export function ClaimsPanel({ version }: { version: number }) {
     byCategory.set(s.category, [...(byCategory.get(s.category) ?? []), s]);
   }
 
+  const skills = claims?.skills ?? [];
+  const features = claims?.features ?? [];
+
   return (
-    <section className="mt-12 border-t border-zinc-200 pt-8 dark:border-zinc-800">
-      <h2 className="text-2xl font-semibold">Your skills</h2>
-      <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
-        AI reads your resume (without your personal details) and lists the skills and projects you mention.
-      </p>
-
-      <button
-        type="button"
-        onClick={findSkills}
-        disabled={running}
-        className="mt-4 rounded bg-black px-5 py-2 text-white disabled:opacity-50 dark:bg-white dark:text-black"
+    <>
+      <PanelCard
+        tinted
+        icon={<Icon name="code" className="size-7" />}
+        title="Your skills"
+        text="AI reads your resume (without your personal details) and lists the skills and projects you mention."
       >
-        {running ? "Reading your resume..." : "Find my skills"}
-      </button>
+        {skills.length > 0 && (
+          <ul className="flex flex-wrap gap-2 rounded-xl bg-white/80 p-3">
+            {skills.slice(0, CARD_SKILLS).map((s) => (
+              <li key={s.name} className="rounded-full bg-[#E6EDDC] px-4 py-1 text-[15px] font-medium">
+                {s.name}
+              </li>
+            ))}
+            {skills.length > CARD_SKILLS && (
+              <li className="rounded-full border border-[#CDD3C4] px-4 py-1 text-[15px]">+{skills.length - CARD_SKILLS} more</li>
+            )}
+          </ul>
+        )}
+        {claims && skills.length === 0 && <p className="text-[15px] text-[#5F665E]">No skills found in your resume.</p>}
+        {claims?.stale && (
+          <p className="rounded-xl bg-[#FAF2E1] px-4 py-2 text-sm text-[#7D5A12]">
+            Your resume changed. Click &quot;Find my skills&quot; again.
+          </p>
+        )}
+        {error && (
+          <p role="alert" className={ERROR_TEXT}>
+            {error}
+          </p>
+        )}
+        <button type="button" onClick={findSkills} disabled={running} className={BUTTON}>
+          {running ? "Reading your resume..." : "Find my skills"}
+        </button>
+      </PanelCard>
 
-      {error && (
-        <p role="alert" className="mt-3 text-sm text-red-600">
-          {error}
-        </p>
-      )}
-
-      {claims && (
-        <div aria-live="polite" className="mt-6 flex flex-col gap-6">
-          {claims.stale && (
-            <p className="rounded bg-amber-100 px-4 py-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">
-              Your resume changed. Click &quot;Find my skills&quot; again.
-            </p>
-          )}
+      {claims && skills.length + features.length > 0 && (
+        <section aria-live="polite" className={`${CARD} p-6 lg:order-1 lg:col-span-3`}>
+          <h2 className="font-serif text-2xl">What your resume says</h2>
+          <p className="mt-1 text-[15px] text-[#555C54]">Click a skill to see the line it came from.</p>
           {claims.truncated && (
-            <p className="rounded bg-zinc-100 px-4 py-2 text-sm dark:bg-zinc-900">
+            <p className="mt-3 rounded-xl bg-[#F4F6EF] px-4 py-2 text-sm">
               Your resume is long; only the first part was read. Skills near the end may be missing.
             </p>
           )}
 
-          {claims.skills.length === 0 ? (
-            <p className="text-sm text-zinc-500">No skills found in your resume.</p>
-          ) : (
-            [...byCategory].map(([category, skills]) => (
+          <div className="mt-5 grid gap-5 sm:grid-cols-2">
+            {[...byCategory].map(([category, list]) => (
               <div key={category}>
                 <h3 className="text-sm font-semibold">{CATEGORY_LABEL[category] ?? category}</h3>
-                <ul className="mt-2 flex flex-wrap gap-2">
-                  {skills.map((s) => (
+                <ul className="mt-2 flex flex-wrap items-start gap-2">
+                  {list.map((s) => (
                     <li key={s.name}>
-                      <details className="rounded border border-zinc-300 px-3 py-1 text-sm dark:border-zinc-700">
-                        <summary className="cursor-pointer">{s.name}</summary>
-                        <p className="mt-1 max-w-xs text-xs text-zinc-600 dark:text-zinc-400">&ldquo;{s.quote}&rdquo;</p>
+                      <details className="rounded-2xl border border-[#D5D8CB] bg-white px-4 py-1.5 text-[15px]">
+                        <summary className={`cursor-pointer rounded-sm ${FOCUS}`}>{s.name}</summary>
+                        <p className="mt-1 max-w-xs text-sm text-[#555C54]">&ldquo;{s.quote}&rdquo;</p>
                       </details>
                     </li>
                   ))}
                 </ul>
               </div>
-            ))
-          )}
+            ))}
+          </div>
 
-          {claims.features.length > 0 && (
-            <div>
+          {features.length > 0 && (
+            <div className="mt-6">
               <h3 className="text-sm font-semibold">Things you built</h3>
-              <ul className="mt-2 flex flex-col gap-3">
-                {claims.features.map((f) => (
-                  <li key={f.title} className="rounded border border-zinc-200 p-4 dark:border-zinc-800">
+              <ul className="mt-2 grid gap-3 md:grid-cols-2">
+                {features.map((f) => (
+                  <li key={f.title} className="rounded-2xl border border-[#E3E4DC] bg-white p-4">
                     <p className="font-medium">{f.title}</p>
-                    <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">{f.description}</p>
-                    {f.skills.length > 0 && <p className="mt-2 text-xs text-zinc-500">Skills: {f.skills.join(", ")}</p>}
+                    <p className="mt-1 text-[15px] text-[#555C54]">{f.description}</p>
+                    {f.skills.length > 0 && <p className="mt-2 text-sm text-[#5F665E]">Skills: {f.skills.join(", ")}</p>}
                   </li>
                 ))}
               </ul>
             </div>
           )}
-        </div>
+        </section>
       )}
-    </section>
+    </>
   );
 }

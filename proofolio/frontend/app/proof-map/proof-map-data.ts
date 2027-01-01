@@ -27,7 +27,7 @@ const evidenceSchema = z
     url: z.url({ protocol: /^https$/, hostname: /^github\.com$/ }),
     kind: z.enum(["code", "file", "dependency"]),
   })
-  .transform((e) => ({ repo: e.repo, path: e.path, lineStart: e.line_start, lineEnd: e.line_end, snippet: e.snippet, url: e.url }));
+  .transform((e) => ({ repo: e.repo, path: e.path, lineStart: e.line_start, lineEnd: e.line_end, snippet: e.snippet, url: e.url, kind: e.kind }));
 
 const skillSchema = z
   .object({

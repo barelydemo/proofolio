@@ -3,6 +3,8 @@
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { z } from "zod";
+import { PanelCard } from "@/components/app/panel-card";
+import { BUTTON_OUTLINE, ERROR_TEXT, GithubMark, TEXT_LINK } from "@/components/app/ui";
 import { apiFetch, readApiError } from "@/lib/api";
 
 const connectionSchema = z
@@ -92,55 +94,41 @@ export function GithubPanel() {
   }
 
   return (
-    <section className="mt-12 border-t border-zinc-200 pt-8 dark:border-zinc-800">
-      <h2 className="text-2xl font-semibold">GitHub</h2>
-      <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
-        Connect your GitHub account so we can find code for your skills. We only read your public repositories. We
-        never write anything.
-      </p>
-
+    <PanelCard
+      icon={<GithubMark className="size-8" />}
+      title="GitHub"
+      text="Connect your GitHub account so we can find code for your skills. We only read your public repositories. We never write anything."
+    >
       {notice && (
-        <p role="status" className={`mt-3 text-sm ${notice.ok ? "text-green-600" : "text-red-600"}`}>
+        <p role="status" className={notice.ok ? "text-sm text-[#1D6642]" : ERROR_TEXT}>
           {notice.text}
         </p>
       )}
 
-      <div className="mt-4">
-        {loading ? (
-          <p className="text-sm text-zinc-500">Loading...</p>
-        ) : connection ? (
-          <div className="flex flex-wrap items-center gap-4">
-            <p>
-              Connected as{" "}
-              <a
-                href={`https://github.com/${encodeURIComponent(connection.login)}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="font-semibold underline"
-              >
-                @{connection.login}
-              </a>
-            </p>
-            <button
-              type="button"
-              onClick={disconnect}
-              disabled={busy}
-              className="rounded border border-zinc-300 px-4 py-2 text-sm disabled:opacity-50 dark:border-zinc-700"
+      {loading ? (
+        <p className="text-[15px] text-[#5F665E]">Loading...</p>
+      ) : connection ? (
+        <>
+          <p className="wrap-anywhere">
+            Connected as{" "}
+            <a
+              href={`https://github.com/${encodeURIComponent(connection.login)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={`${TEXT_LINK} font-medium`}
             >
-              Disconnect
-            </button>
-          </div>
-        ) : (
-          <button
-            type="button"
-            onClick={connect}
-            disabled={busy}
-            className="rounded bg-black px-5 py-2 text-white disabled:opacity-50 dark:bg-white dark:text-black"
-          >
-            {busy ? "Opening GitHub..." : "Connect GitHub"}
+              @{connection.login}
+            </a>
+          </p>
+          <button type="button" onClick={disconnect} disabled={busy} className={BUTTON_OUTLINE}>
+            Disconnect
           </button>
-        )}
-      </div>
-    </section>
+        </>
+      ) : (
+        <button type="button" onClick={connect} disabled={busy} className={BUTTON_OUTLINE}>
+          <GithubMark /> {busy ? "Opening GitHub..." : "Connect GitHub"}
+        </button>
+      )}
+    </PanelCard>
   );
 }

@@ -2,7 +2,16 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { SESSION_ONLY_COOKIE, withRememberChoice } from "./session-cookies";
 
-const PROTECTED_PATHS = ["/dashboard", "/consent", "/resume", "/proof-map", "/github", "/reset-password"];
+const PROTECTED_PATHS = [
+  "/dashboard",
+  "/consent",
+  "/resume",
+  "/proof-map",
+  "/assessments",
+  "/history",
+  "/github",
+  "/reset-password",
+];
 const AUTH_PAGES = ["/login", "/signup"];
 
 // Refreshes the Supabase session cookie and guards pages by login state.

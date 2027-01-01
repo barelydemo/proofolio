@@ -54,6 +54,9 @@ async function mockMap(page: Page, reply: Reply | (() => Reply)) {
 }
 
 const rows = (page: Page) => page.getByTestId("proof-row");
+const names = (page: Page) => rows(page).getByTestId("skill-name");
+const detail = (page: Page) => page.getByTestId("skill-detail");
+const openSkill = (page: Page, i: number) => rows(page).nth(i).getByRole("button").click();
 
 test("proof map - shows every skill with its label, reason and order", async ({ page }) => {
   await mockMap(page, { status: 200, body: FULL });
@@ -63,15 +66,21 @@ test("proof map - shows every skill with its label, reason and order", async ({ 
   await expect(rows(page)).toHaveCount(6);
 
   // Strong yellow first, then weak yellow, red, not checked, grey.
-  await expect(rows(page).locator("h3")).toHaveText(["React", "Redis", "RBAC", "Kafka", "Zig", "Leadership"]);
+  await expect(names(page)).toHaveText(["React", "Redis", "RBAC", "Kafka", "Zig", "Leadership"]);
   await expect(rows(page).nth(0)).toContainText("Code found, viva pending");
   await expect(rows(page).nth(1)).toContainText("Weak evidence");
-  await expect(rows(page).nth(1)).toContainText("Only listed as a dependency");
-  await expect(rows(page).nth(2)).toContainText("Nothing on the server blocks access");
   await expect(rows(page).nth(3)).toContainText("No evidence found");
   await expect(rows(page).nth(4)).toContainText("Not checked");
   await expect(rows(page).nth(5)).toContainText("Code can't show this");
-  await expect(rows(page).nth(0)).toContainText("Built apps with React");
+
+  // The first skill is open; clicking another one shows its reason and resume quote.
+  await expect(detail(page).getByRole("heading", { name: "React" })).toBeVisible();
+  await openSkill(page, 1);
+  await expect(detail(page)).toContainText("Only listed as a dependency");
+  await openSkill(page, 2);
+  await expect(detail(page)).toContainText("Nothing on the server blocks access");
+  await detail(page).getByRole("tab", { name: "Why this rating" }).click();
+  await expect(detail(page)).toContainText("Built apps with RBAC");
 
   // Both yellow counts at the top, nothing green.
   await expect(page.getByTestId("count-yellowStrong")).toContainText("1");
@@ -86,38 +95,41 @@ test("proof map - evidence opens with GitHub links that open in a new tab", asyn
   await mockMap(page, { status: 200, body: FULL });
   await page.goto("/proof-map");
 
-  const react = rows(page).nth(0);
-  const link = react.getByRole("link", { name: /app\/src\/App\.tsx, lines 3–7/ });
-  await expect(link).toBeHidden();
-  await react.getByText("2 places in your code").click();
+  await expect(rows(page).nth(0)).toContainText("2 pieces of evidence");
+  const link = detail(page).getByRole("link", { name: /app\/src\/App\.tsx, lines 3–7/ });
   await expect(link).toBeVisible();
   await expect(link).toHaveAttribute("href", "https://github.com/someone/app/blob/abc/src/App.tsx#L3-L7");
   await expect(link).toHaveAttribute("target", "_blank");
   await expect(link).toHaveAttribute("rel", /noopener/);
-  await expect(react.locator("pre")).toHaveCount(2);
-  // No evidence -> no disclosure.
-  await expect(rows(page).nth(3).locator("details")).toHaveCount(0);
+  await expect(detail(page).locator("pre")).toHaveCount(2);
+  // No evidence -> no code.
+  await openSkill(page, 3);
+  await expect(detail(page)).toContainText("No code to show for this skill.");
+  await expect(detail(page).locator("pre")).toHaveCount(0);
 });
 
-test("proof map - filter chips show one group at a time", async ({ page }) => {
+test("proof map - filter and search narrow the list", async ({ page }) => {
   await mockMap(page, { status: 200, body: FULL });
   await page.goto("/proof-map");
 
-  const filters = page.getByRole("group", { name: "Filter skills" });
-  // Groups with 0 skills get no chip.
-  await expect(filters.getByRole("button", { name: /Proven/ })).toHaveCount(0);
+  const filter = page.getByRole("combobox", { name: "Filter skills" });
+  // Groups with 0 skills are not offered.
+  await expect(filter.locator("option", { hasText: "Proven" })).toHaveCount(0);
 
-  const weak = filters.getByRole("button", { name: /Weak evidence/ });
-  await weak.click();
-  await expect(weak).toHaveAttribute("aria-pressed", "true");
-  await expect(rows(page)).toHaveCount(2);
-  await expect(rows(page).locator("h3")).toHaveText(["Redis", "RBAC"]);
-
-  await filters.getByRole("button", { name: /viva pending/ }).click();
-  await expect(rows(page).locator("h3")).toHaveText(["React"]);
-
-  await filters.getByRole("button", { name: /^All/ }).click();
+  await filter.selectOption("yellowWeak");
+  await expect(names(page)).toHaveText(["Redis", "RBAC"]);
+  await expect(detail(page).getByRole("heading", { name: "Redis" })).toBeVisible();
+  await filter.selectOption("yellowStrong");
+  await expect(names(page)).toHaveText(["React"]);
+  await filter.selectOption("all");
   await expect(rows(page)).toHaveCount(6);
+
+  const search = page.getByRole("searchbox", { name: "Search skills" });
+  await search.fill("kaf");
+  await expect(names(page)).toHaveText(["Kafka"]);
+  await search.fill("nothing like this");
+  await expect(page.getByText("No skills match your search.")).toBeVisible();
+  await expect(detail(page)).toHaveCount(0);
 });
 
 test("proof map - loading skeleton while the request is slow", async ({ page }) => {
@@ -173,7 +185,7 @@ test("proof map - no scan yet: Find evidence starts a scan and the page follows 
   });
 
   await page.goto("/proof-map");
-  await expect(rows(page).first()).toContainText("This skill was not part of the last scan.");
+  await expect(detail(page)).toContainText("This skill was not part of the last scan.");
   await page.getByRole("button", { name: "Find evidence" }).click();
   expect(posted).toBe(1);
   await expect(page.getByText("Reading your repositories. This page updates by itself")).toBeVisible();
@@ -207,12 +219,13 @@ test("proof map - mobile 390px: no sideways scroll, tap targets at least 44px", 
   };
   await mockMap(page, { status: 200, body: long });
   await page.goto("/proof-map");
-  await rows(page).nth(0).getByText("1 place in your code").click();
+  await openSkill(page, 0);
+  await expect(detail(page)).toBeFocused();
 
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);
 
-  const targets = page.getByRole("main").locator("button, summary, [data-testid=proof-row] a");
+  const targets = page.getByRole("main").locator("button, select, a");
   const n = await targets.count();
   expect(n).toBeGreaterThan(5);
   for (let i = 0; i < n; i++) {
@@ -227,22 +240,21 @@ test("proof map - works with the keyboard and labels are readable", async ({ pag
   await page.goto("/proof-map");
   await expect(rows(page)).toHaveCount(6);
 
-  const weak = page.getByRole("button", { name: /Weak evidence/ });
-  await weak.focus();
+  const redis = rows(page).nth(1).getByRole("button");
+  await redis.focus();
   await page.keyboard.press("Enter");
-  await expect(weak).toHaveAttribute("aria-pressed", "true");
-  await expect(rows(page)).toHaveCount(2);
-  const outline = await weak.evaluate((e) => getComputedStyle(e).outlineStyle);
+  await expect(redis).toHaveAttribute("aria-current", "true");
+  await expect(detail(page).getByRole("heading", { name: "Redis" })).toBeVisible();
+  const outline = await redis.evaluate((e) => getComputedStyle(e).outlineStyle);
   expect(outline).not.toBe("none");
 
-  const summary = rows(page).nth(0).locator("summary");
-  await summary.focus();
-  await page.keyboard.press("Enter");
-  await expect(rows(page).nth(0).getByRole("link").first()).toBeVisible();
+  await detail(page).getByRole("tab", { name: /^Evidence/ }).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(detail(page).getByRole("tab", { name: "Why this rating" })).toBeFocused();
+  await expect(detail(page)).toContainText("Built apps with Redis");
 
   // Every badge label meets 4.5:1 on its own tint.
-  await page.getByRole("button", { name: /^All/ }).click();
-  const badges = rows(page).locator("h3 + span");
+  const badges = rows(page).getByTestId("badge");
   for (let i = 0; i < (await badges.count()); i++) {
     expect(await contrast(badges.nth(i), "color", "self")).toBeGreaterThanOrEqual(4.5);
   }
